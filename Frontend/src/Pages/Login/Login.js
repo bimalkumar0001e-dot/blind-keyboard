@@ -11,11 +11,12 @@ export default function Login() {
     const dispatch = useDispatch();
 
     const handleLogin = (e) => {
-        e.preventDefault();        if (selected === 'Admin' && password === 'admin') {
+        e.preventDefault();
+        if (selected === 'Admin' && password === 'admin') {
             navigate('/adminLanding');
         } else if (selected === 'Student' && name !== '') {
             dispatch(setStudentName(name));
-            navigate('/test-selection');
+            navigate('/test'); // Redirect directly to Test page
         } else {
         }
     };

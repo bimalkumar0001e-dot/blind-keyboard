@@ -6,6 +6,7 @@ import Navbar from "../Navbar/Navbar";
 import BeatLoader from "react-spinners/BeatLoader";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import * as XLSX from 'xlsx';
 
 export default function BrailleResults() {
   const navigate = useNavigate();
@@ -494,55 +495,84 @@ export default function BrailleResults() {
     setLoading(false);
   };
 
-  // Handle downloading results as JSON file
-  const handleDownloadResults = () => {
-    // Create a complete data object with all Braille training results
-    const resultsData = {
-      studentInfo: {
-        name: studentInfo?.name || "Unknown Student",
-        timestamp: new Date().toISOString()
-      },
-      brailleTraining: {
-        letterTraining: {
-          completed: brailleTraining.letterTraining?.completed || false,
-          letterStats: brailleTraining.letterTraining?.letterStats || {},
-          overallStats: brailleTraining.letterTraining?.overallStats || {}
-        },
-        wordTraining: {
-          completed: brailleTraining.wordTraining?.completed || false,
-          wordStats: brailleTraining.wordTraining?.wordStats || {},
-          overallStats: brailleTraining.wordTraining?.overallStats || {}
-        },
-        sessionData: brailleTraining.sessionData || {}
-      },
-      analytics: {
-        letterDifficulty: getLetterDifficulty(),
-        wordDifficulty: getMostDifficultWords(),
-        overallAccuracy: brailleTraining.sessionData?.overallAccuracy || 0,
-        totalErrors: brailleTraining.sessionData?.totalErrors || 0,
-        totalTime: brailleTraining.sessionData?.totalTime || 0
-      }
-    };
+  const handleDownloadResultsExcel = () => {
+    // Prepare data for Excel
+    const letterStats = currentTrainingData.letterTraining?.letterStats || {};
+    const wordStats = currentTrainingData.wordTraining?.wordStats || {};
+    
+    // Letter Training Sheet
+    const letterRows = [
+      ['Letter', 'Attempts', 'Correct', 'Accuracy (%)', 'Avg Time (ms)']
+    ];
+    Object.entries(letterStats).forEach(([letter, stat]) => {
+      const attempts = stat.attempts || 0;
+      const correct = stat.correctAttempts !== undefined ? stat.correctAttempts : stat.correct || 0;
+      const accuracy = attempts > 0 ? ((correct / attempts) * 100).toFixed(1) : '0.0';
+      const avgTime = stat.averageTime !== undefined ? stat.averageTime : (stat.timeSpent && attempts ? (stat.timeSpent / attempts).toFixed(1) : '');
+      letterRows.push([letter.toUpperCase(), attempts, correct, accuracy, avgTime]);
+    });
 
-    // Convert to JSON string and create a Blob
-    const jsonData = JSON.stringify(resultsData, null, 2);
-    const blob = new Blob([jsonData], { type: "application/json" });
+    // Word Training Sheet
+    const wordRows = [
+      ['Word', 'Attempts', 'Completed', 'Errors', 'Time Spent (s)']
+    ];
+    Object.entries(wordStats).forEach(([word, stat]) => {
+      wordRows.push([
+        word.toUpperCase(),
+        stat.attempts || 0,
+        stat.completed || 0,
+        stat.errors ? (Array.isArray(stat.errors) ? stat.errors.length : stat.errors) : 0,
+        stat.timeSpent ? (stat.timeSpent / 1000).toFixed(1) : ''
+      ]);
+    });
+
+    // Final Test Sheet (if available) - Added for comprehensive report
+    const testRows = [];
+    const testRawResults = currentTrainingData.finalTest?.rawResults || currentTrainingData.finalTest?.results || [];
+    if (testRawResults.length > 0) {
+        testRows.push(['Word', 'Target Char', 'Entered Keys', 'Correct', 'Timestamp']);
+        testRawResults.forEach(row => {
+            testRows.push([
+                row.targetItem || '',
+                row.targetChar || '',
+                Array.isArray(row.enteredKeys) ? row.enteredKeys.join(', ') : '',
+                row.correct ? 'Yes' : 'No',
+                row.timestamp ? new Date(row.timestamp).toLocaleString() : ''
+            ]);
+        });
+    }
+
+    // Session Summary Sheet
+    const summaryRows = [
+      ['Metric', 'Value'],
+      ['Overall Accuracy', getOverallAccuracy()],
+      ['Total Errors', getTotalErrors()],
+      ['Training Time', getTotalTrainingTime()]
+    ];
+
+    // Create workbook
+    const wb = XLSX.utils.book_new();
+    const wsLetter = XLSX.utils.aoa_to_sheet(letterRows);
+    const wsWord = XLSX.utils.aoa_to_sheet(wordRows);
+    const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
     
-    // Create download link and trigger download
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const fileName = `braille_results_${studentInfo?.name || "student"}_${new Date().toISOString().split("T")[0]}.json`;
+    // Append sheets
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+    XLSX.utils.book_append_sheet(wb, wsLetter, 'Letter Training');
+    XLSX.utils.book_append_sheet(wb, wsWord, 'Word Training');
     
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    
-    // Clean up
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    
-    toast.success("Braille training results downloaded successfully!");
+    if (testRows.length > 0) {
+        const wsTest = XLSX.utils.aoa_to_sheet(testRows);
+        XLSX.utils.book_append_sheet(wb, wsTest, 'Final Test Data');
+    }
+
+    // Download
+    XLSX.writeFile(wb, `braille_results_${currentStudentName || 'student'}_${new Date().toISOString().split('T')[0]}.xlsx`);
+    toast.success('Braille training results downloaded as Excel!');
+  };
+
+  const startSession2 = async () => {
+    navigate('/test', { state: { session: 2 } });
   };
 
   const getLetterDifficulty = () => {
@@ -629,29 +659,125 @@ export default function BrailleResults() {
       }
     } : null) : brailleTraining;
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-      <div className="container mx-auto px-4 py-8">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-800 mb-2">
-            Braille Training Results
-          </h1>
-          <p className="text-xl text-gray-600">
-            Performance Analysis for {currentStudentName}
-          </p>
-          {isAdminView && (
-            <div className="mt-2">
-              <button
-                onClick={() => navigate('/braille-analytics')}
-                className="text-blue-600 hover:text-blue-800 text-sm font-medium"
-              >
-                ← Back to Analytics Dashboard
-              </button>
-            </div>
-          )}
-        </div>
+  const getOverallAccuracy = () => {
+    if (!currentTrainingData) return '0%';
 
+    // Priority 1: Final Test Accuracy (if completed)
+    if (currentTrainingData.finalTest && (currentTrainingData.finalTest.accuracy !== undefined)) {
+        const val = currentTrainingData.finalTest.accuracy;
+        if (typeof val === 'number') return val.toFixed(1) + '%';
+        if (typeof val === 'string' && val.includes('%')) return val;
+        return val + '%';
+    }
+
+    // Priority 2: Session Data Overall Accuracy
+    if (currentTrainingData.sessionData?.overallAccuracy) {
+      const val = currentTrainingData.sessionData.overallAccuracy;
+      return typeof val === 'number' ? val.toFixed(1) + '%' : val + '%';
+    }
+
+    // Fallback: Calculate from available parts
+    let totalCorrect = 0, totalAttempts = 0;
+    if (currentTrainingData.letterTraining?.letterStats) {
+       Object.values(currentTrainingData.letterTraining.letterStats).forEach(s => {
+           totalAttempts += (s.attempts || 0);
+           totalCorrect += (s.correctAttempts !== undefined ? s.correctAttempts : (s.correct || 0));
+       });
+    }
+    if (currentTrainingData.wordTraining?.wordStats) {
+       Object.values(currentTrainingData.wordTraining.wordStats).forEach(s => {
+           totalAttempts += (s.attempts || 0);
+           totalCorrect += (s.completed || 0);
+       });
+    }
+
+    if (totalAttempts > 0) return ((totalCorrect / totalAttempts) * 100).toFixed(1) + '%';
+
+    return '0%';
+  };
+
+  const getTotalErrors = () => {
+     if (!currentTrainingData) return 0;
+     
+     let errors = 0;
+     // Sum from parts
+     if (currentTrainingData.letterTraining?.overallStats?.totalErrors) errors += currentTrainingData.letterTraining.overallStats.totalErrors;
+     if (currentTrainingData.wordTraining?.overallStats?.totalErrors) errors += currentTrainingData.wordTraining.overallStats.totalErrors;
+     
+     // Check Final Test errors
+     if(currentTrainingData.finalTest?.stats?.errors) {
+       errors += currentTrainingData.finalTest.stats.errors;
+     } else if (currentTrainingData.finalTest?.results) {
+       errors += currentTrainingData.finalTest.results.filter(r => !r.correct).length;
+     }
+
+     // If sessionData has a higher count, use that
+     if (currentTrainingData.sessionData?.totalErrors && currentTrainingData.sessionData.totalErrors > errors) {
+         return currentTrainingData.sessionData.totalErrors;
+     }
+     return errors;
+  };
+  
+  const getTotalTrainingTime = () => {
+      if (!currentTrainingData) return '0 min';
+
+      let timeMs = 0;
+      if (currentTrainingData.letterTraining?.overallStats?.totalTime) timeMs += currentTrainingData.letterTraining.overallStats.totalTime;
+      if (currentTrainingData.wordTraining?.overallStats?.totalTime) timeMs += currentTrainingData.wordTraining.overallStats.totalTime; 
+      if (currentTrainingData.finalTest?.totalTime) timeMs += currentTrainingData.finalTest.totalTime;
+
+      // Fallback to sessionData if it exists and calculated time is low/zero
+      if (timeMs === 0 && currentTrainingData.sessionData?.totalTime) {
+          timeMs = currentTrainingData.sessionData.totalTime;
+      }
+
+      if (timeMs > 0) return (timeMs / 60000).toFixed(1) + ' min';
+      return '0 min';
+  };
+
+  // Show original test data if available
+  const testRawResults = brailleTraining.finalTest?.rawResults || brailleTraining.finalTest?.results || [];
+
+  return (
+    <div className="min-h-screen bg-gray-100">
+      <Navbar />
+      <div className="max-w-6xl mx-auto py-10 px-4">
+        <h1 className="text-4xl font-bold text-center mb-2">Braille Training Results</h1>
+        <p className="text-center text-gray-500 mb-8">Performance Analysis for {studentInfo?.name || 'Student'}</p>
+        {/* ...existing summary cards and charts... */}
+
+        {/* Show original test data if available */}
+        {testRawResults.length > 0 && (
+          <div className="bg-white rounded-lg shadow-lg p-6 mt-8">
+            <h2 className="text-2xl font-bold mb-4 text-gray-800">Test Session Raw Data</h2>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm text-left border">
+                <thead>
+                  <tr>
+                    <th className="px-2 py-1 border">Word</th>
+                    <th className="px-2 py-1 border">Target Char</th>
+                    <th className="px-2 py-1 border">Entered Keys</th>
+                    <th className="px-2 py-1 border">Correct</th>
+                    <th className="px-2 py-1 border">Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {testRawResults.map((row, idx) => (
+                    <tr key={idx} className={row.correct ? 'bg-green-50' : 'bg-red-50'}>
+                      <td className="px-2 py-1 border">{row.targetItem}</td>
+                      <td className="px-2 py-1 border">{row.targetChar}</td>
+                      <td className="px-2 py-1 border">{row.enteredKeys?.join(', ')}</td>
+                      <td className="px-2 py-1 border font-bold">{row.correct ? 'Yes' : 'No'}</td>
+                      <td className="px-2 py-1 border">{row.timestamp ? new Date(row.timestamp).toLocaleString() : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ...existing code... */}
         {/* Overall Statistics */}
         {(currentTrainingData || loading) && (
           <>
@@ -666,21 +792,19 @@ export default function BrailleResults() {
                   <div className="bg-white rounded-lg shadow-lg p-6">
                     <h3 className="text-lg font-semibold text-gray-700 mb-2">Overall Accuracy</h3>
                     <p className="text-3xl font-bold text-blue-600">
-                      {currentTrainingData.sessionData?.overallAccuracy ? 
-                        `${currentTrainingData.sessionData.overallAccuracy.toFixed(1)}%` : 'N/A'}
+                      {getOverallAccuracy()}
                     </p>
                   </div>
                   <div className="bg-white rounded-lg shadow-lg p-6">
                     <h3 className="text-lg font-semibold text-gray-700 mb-2">Total Errors</h3>
                     <p className="text-3xl font-bold text-red-600">
-                      {currentTrainingData.sessionData?.totalErrors || 0}
+                      {getTotalErrors()}
                     </p>
                   </div>
                   <div className="bg-white rounded-lg shadow-lg p-6">
                     <h3 className="text-lg font-semibold text-gray-700 mb-2">Training Time</h3>
                     <p className="text-3xl font-bold text-green-600">
-                      {currentTrainingData.sessionData?.totalTime ? 
-                        `${Math.round(currentTrainingData.sessionData.totalTime / 60000)} min` : 'N/A'}
+                      {getTotalTrainingTime()}
                     </p>
                   </div>
                 </div>
@@ -826,10 +950,17 @@ export default function BrailleResults() {
                         {loading ? <BeatLoader color="#ffffff" size={8} /> : "Save Results"}
                       </button>
                       <button
-                        onClick={handleDownloadResults}
+                        onClick={handleDownloadResultsExcel}
+                        className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-8 rounded-lg transition duration-300"
+                      >
+                         Download Results
+                      </button>
+                      
+                      <button
+                        onClick={startSession2}
                         className="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-8 rounded-lg transition duration-300"
                       >
-                        Download Results
+                        Continue to Session 2
                       </button>
                     </>
                   )}

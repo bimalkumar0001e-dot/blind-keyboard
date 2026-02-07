@@ -4,8 +4,9 @@
 
 export const BRAILLE_KEYS = ['f', 'd', 's', 'a', 'j', 'k', 'l', ';'];
 export const BRAILLE_KEY_MAPPING = {
-  'f': 1, 'd': 2, 's': 3, 'a': 4,
-  'j': 5, 'k': 6, 'l': 7, ';': 8
+  'f': 1, 'd': 2, 's': 3, 
+  'j': 4, 'k': 5, 'l': 6,
+  'a': 7, ';': 8 
 };
 
 // Braille letter mappings (using standard Braille patterns)
@@ -40,11 +41,7 @@ export const BRAILLE_ALPHABET = {
 
 // Three-letter practice words
 export const PRACTICE_WORDS = [
-  'cat', 'dog', 'bat', 'rat', 'hat', 'mat', 'sat', 'fat',
-  'big', 'pig', 'dig', 'fig', 'jig', 'wig', 'bag', 'tag',
-  'run', 'sun', 'fun', 'gun', 'bun', 'hut', 'cut', 'but',
-  'box', 'fox', 'six', 'mix', 'fix', 'wax', 'tax', 'max',
-  'cup', 'top', 'mop', 'hop', 'pop', 'lap', 'cap', 'gap'
+  'bad', 'fee'
 ];
 
 // Function to get Braille pattern for a letter

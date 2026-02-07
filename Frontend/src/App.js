@@ -1,6 +1,5 @@
 import Test from "./Pages/Test/Test";
 import TestOld from "./Pages/Test/Test_old";
-import TestSelection from "./Pages/Test/TestSelection";
 import Login from "./Pages/Login/Login";
 import Create from "./Pages/Create/Create";
 import Results from "./Pages/Results/Results";
@@ -16,7 +15,6 @@ function App() {
       <BrowserRouter>
           <div className={''}>            <Routes>
               <Route path={'/'} element={<Login />}/>
-              <Route path={'/test-selection'} element={<TestSelection />}/>
               <Route path={'/test'} element={<Test />}/>              <Route path={'/test-original'} element={<TestOld />}/>
               <Route path={'/create'} element={<Create />}/>
               <Route path={'/results'} element={<Results />}/>

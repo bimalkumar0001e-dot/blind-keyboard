@@ -6,7 +6,7 @@ import {
 } from '../actions/actionTypes';
 
 const initialState = {
-    currentPhase: 'letter', // 'letter', 'word', 'complete'
+    currentPhase: 'letter', // 'letter', 'word', 'test', 'complete'
     letterTraining: {
         completed: false,
         letterStats: {},
@@ -18,6 +18,13 @@ const initialState = {
         wordStats: {},
         overallStats: null,
         completedAt: null
+    },
+    finalTest: {
+        completed: false,
+        accuracy: null,
+        totalTime: null,
+        results: [],
+        timestamp: null
     },
     sessionData: {
         startTime: null,
@@ -31,11 +38,13 @@ const initialState = {
 const brailleTrainingReducer = (state = initialState, action) => {
     switch (action.type) {
         case 'UPDATE_BRAILLE_TRAINING':
+            let newState = { ...state };
+            
             // Handle both letter and word training updates
             if (action.payload.letterTraining) {
                 const letterStats = action.payload.letterTraining;
-                return {
-                    ...state,
+                newState = {
+                    ...newState,
                     letterTraining: {
                         completed: true,
                         letterStats: letterStats.letterStats || {},
@@ -43,10 +52,10 @@ const brailleTrainingReducer = (state = initialState, action) => {
                         completedAt: letterStats.timestamp
                     },
                     sessionData: {
-                        ...state.sessionData,
-                        startTime: state.sessionData.startTime || new Date().toISOString(),
-                        phasesCompleted: [...state.sessionData.phasesCompleted, 'letter'],
-                        totalErrors: state.sessionData.totalErrors + (letterStats.totalErrors || 0)
+                        ...newState.sessionData,
+                        startTime: newState.sessionData.startTime || new Date().toISOString(),
+                        phasesCompleted: [...newState.sessionData.phasesCompleted, 'letter'],
+                        totalErrors: newState.sessionData.totalErrors + (letterStats.totalErrors || 0)
                     },
                     currentPhase: action.payload.currentPhase || 'word'
                 };
@@ -54,103 +63,58 @@ const brailleTrainingReducer = (state = initialState, action) => {
             
             if (action.payload.wordTraining) {
                 const wordStats = action.payload.wordTraining;
-                const letterOverallStats = state.letterTraining.overallStats;
-                
-                // Calculate combined accuracy
-                const combinedAccuracy = letterOverallStats && wordStats.totalTime
-                    ? ((letterOverallStats.accuracy || 0) + ((wordStats.wordsCompleted || 0) / 10 * 100)) / 2
-                    : (wordStats.wordsCompleted || 0) / 10 * 100;
-
-                return {
-                    ...state,
+                newState = {
+                    ...newState,
                     wordTraining: {
                         completed: true,
                         wordStats: wordStats.wordStats || {},
-                        overallStats: {
-                            accuracy: (wordStats.wordsCompleted || 0) / 10 * 100,
-                            completedWords: wordStats.wordsCompleted || 0,
-                            totalWords: 10,
-                            avgTimePerWord: wordStats.averageTimePerWord || 0,
-                            totalErrors: wordStats.totalErrors || 0
-                        },
+                        overallStats: wordStats,
                         completedAt: wordStats.timestamp
                     },
                     sessionData: {
-                        ...state.sessionData,
-                        totalTime: Date.now() - new Date(state.sessionData.startTime).getTime(),
-                        phasesCompleted: [...state.sessionData.phasesCompleted, 'word'],
-                        overallAccuracy: combinedAccuracy,
-                        totalErrors: state.sessionData.totalErrors + (wordStats.totalErrors || 0)
+                        ...newState.sessionData,
+                        phasesCompleted: [...newState.sessionData.phasesCompleted, 'word'],
+                        totalErrors: newState.sessionData.totalErrors + (wordStats.totalErrors || 0)
+                    },
+                    currentPhase: action.payload.currentPhase || 'test' // Move to test after word
+                };
+            }
+
+            if (action.payload.finalTest) {
+                const testStats = action.payload.finalTest;
+                newState = {
+                    ...newState,
+                    finalTest: {
+                        completed: true,
+                        accuracy: testStats.accuracy,
+                        totalTime: testStats.totalTime,
+                        results: testStats.results,
+                        timestamp: testStats.timestamp,
+                        rawResults: testStats.rawResults || testStats.results // <-- ensure rawResults is stored
+                    },
+                    sessionData: {
+                        ...newState.sessionData,
+                        phasesCompleted: [...newState.sessionData.phasesCompleted, 'test'],
                     },
                     currentPhase: action.payload.currentPhase || 'complete'
                 };
             }
-            
-            return state;
 
-        case STORE_BRAILLE_LETTER_RESULTS:
-            return {
-                ...state,
-                letterTraining: {
-                    completed: true,
-                    letterStats: action.payload.letterStats,
-                    overallStats: action.payload.overallStats,
-                    completedAt: action.payload.completedAt
-                },
-                sessionData: {
-                    ...state.sessionData,
-                    startTime: state.sessionData.startTime || new Date().toISOString(),
-                    phasesCompleted: [...state.sessionData.phasesCompleted, 'letter'],
-                    totalErrors: state.sessionData.totalErrors + (action.payload.overallStats?.totalErrors || 0)
-                },
-                currentPhase: 'word'
-            };
+            // Also check for direct phase update in payload if needed
+            if (action.payload.currentPhase) {
+                newState.currentPhase = action.payload.currentPhase;
+            }
 
-        case STORE_BRAILLE_WORD_RESULTS:
-            const wordOverallStats = action.payload.overallStats;
-            const letterOverallStats = state.letterTraining.overallStats;
-            
-            // Calculate combined accuracy
-            const combinedAccuracy = letterOverallStats && wordOverallStats
-                ? (letterOverallStats.accuracy + wordOverallStats.accuracy) / 2
-                : wordOverallStats?.accuracy || letterOverallStats?.accuracy || 0;
-
-            return {
-                ...state,
-                wordTraining: {
-                    completed: true,
-                    wordStats: action.payload.wordStats,
-                    overallStats: wordOverallStats,
-                    completedAt: action.payload.completedAt
-                },
-                sessionData: {
-                    ...state.sessionData,
-                    totalTime: Date.now() - new Date(state.sessionData.startTime).getTime(),
-                    phasesCompleted: [...state.sessionData.phasesCompleted, 'word'],
-                    overallAccuracy: combinedAccuracy,
-                    totalErrors: state.sessionData.totalErrors + (wordOverallStats?.totalErrors || 0)
-                },
-                currentPhase: 'complete'
-            };
+            return newState;
 
         case UPDATE_BRAILLE_TRAINING_PHASE:
             return {
                 ...state,
-                currentPhase: action.payload,
-                sessionData: {
-                    ...state.sessionData,
-                    startTime: state.sessionData.startTime || new Date().toISOString()
-                }
+                currentPhase: action.payload
             };
 
         case RESET_BRAILLE_TRAINING:
-            return {
-                ...initialState,
-                sessionData: {
-                    ...initialState.sessionData,
-                    startTime: new Date().toISOString()
-                }
-            };
+            return initialState;
 
         default:
             return state;
